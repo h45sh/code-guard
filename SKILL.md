@@ -20,73 +20,35 @@ description: Full-lifecycle codebase and commit integrity auditor. Operates in t
 
 ---
 
-## The 3-Phase Review Workflow
+## Deterministic Heuristic Scan
 
-```
-[ Phase 1: Scan & Metrics ] ───► [ Phase 2: Multi-Pillar Audit ] ───► [ Phase 3: Structured Report ]
-  scripts/code_guard.py              Checklist, DAG & Principles          Delta or Architecture Report
-```
+You can run the bundled deterministic extraction script from the repository root to catch secrets, conflict markers, and common anti-patterns (`--generate-baseline` / `--baseline` supported for legacy debt):
 
-### Phase 1: Deterministic Heuristic Extraction
+- Delta commits (`inspect-commit`):
+  ```bash
+  python3 /path/to/code-guard/scripts/code_guard.py --mode commit --scope uncommitted --json
+  ```
+  Or for branch / PR review:
+  ```bash
+  python3 /path/to/code-guard/scripts/code_guard.py --mode commit --scope branch --base main --json
+  ```
+- Whole-codebase architecture (`inspect-codebase`):
+  ```bash
+  python3 /path/to/code-guard/scripts/code_guard.py --mode codebase --path . --hotspots --json
+  ```
 
-Run the bundled deterministic extraction script from the repository root:
+Defer language-specific lint, typing, and AST checks to the repo's native gates (`ruff`, `mypy`, `pytest -m tier0`, etc.) when present.
 
-#### For Delta Commits (`inspect-commit`):
-```bash
-python3 /path/to/code-guard/scripts/code_guard.py --mode commit --scope uncommitted --json
-```
-Or for branch / PR review:
-```bash
-python3 /path/to/code-guard/scripts/code_guard.py --mode commit --scope branch --base main --json
-```
+## Review Criteria & References
 
-#### For Whole-Codebase Architecture (`inspect-codebase`):
-```bash
-python3 /path/to/code-guard/scripts/code_guard.py --mode codebase --path . --hotspots --json
-```
+Focus on the highest-risk issues first, citing exact `file:line` locations and concrete fixes:
 
-*For legacy codebases adopting Code Guard*: Use `--generate-baseline .codeguard-baseline.json` to capture existing debt, and `--baseline .codeguard-baseline.json` on subsequent runs to ratchet only newly introduced violations.
+* **[CHECKLIST.md](CHECKLIST.md):** Dead/shallow modules, security/trust boundaries, downward-only Layer DAG & clean seams, concurrency/performance, error discipline, test speed budgets, and doc/contract sync.
+* **[DOMAINS.md](DOMAINS.md):** Enterprise scaling, AI/LLM agent safety, container/CI security, API idempotency & SSRF, concurrency TOCTOU, WCAG AA accessibility.
+* **[COMPLIANCE.md](COMPLIANCE.md):** SemVer, Conventional Commits, OWASP Top 10, NIST SP 800-175B, CWE Top 25, SLSA/SPDX.
+* **[REPORT-FORMAT.md](REPORT-FORMAT.md):** Optional structured templates for commit or codebase audit reports.
 
----
-
-### Phase 2: Multi-Pillar Deep Inspection
-
-Examine the code against the standards defined in:
-
-* **[CHECKLIST.md](CHECKLIST.md)**:
-  * **Pillar 1: Dead, Bloat & Shallow Modules (Top Priority)** — leftover debuggers, unused imports, orphaned helpers, shallow wrappers, the **Deletion Test**, the **Two-Adapter Rule**, and the **Indirection Tax**.
-  * **Pillar 2: Security, Cryptography & Trust Boundaries** — hardcoded secrets, injection flaws, auth/BOLA bypasses, NIST SP 800-175B crypto primitives, and defensive plugin sandboxing.
-  * **Pillar 3: Architectural Integrity & System Seams** — **Downwards-Only Layer Hierarchy** (strict DAG), **Pure Core, Imperative Shell** (zero I/O in rules/parsers), **Clean Seams** (zero external calls to `obj._private`), and **Forward-Only Database Migrations**.
-  * **Pillar 4: Efficiency, Concurrency & Performance** — $O(N^2)$ loops, N+1 queries, unclosed resources, sync calls in async loops, TOCTOU, and race conditions.
-  * **Pillar 5: Code Robustness & Error Discipline** — swallowed exceptions, fragile typing, and fail-fast validation.
-  * **Pillar 6: Test Suite Discipline & Speed Budgets** — Tier 1 Pure Unit Suite ($<2$s in-memory), Tier 2 Integration Suite ($<60$s), and zero flaky sleeps (`time.sleep` banned).
-  * **Pillar 7: Documentation & Contract Completeness** — in-code docstrings, OpenAPI/schema synchronization, ADRs, README config updates.
-
-* **[DOMAINS.md](DOMAINS.md)**:
-  * **Domain 6: Enterprise Architecture & Scaling** — Layer DAG contracts, schema drift prevention, churn $\times$ complexity hotspot prioritization, and plugin blast radius isolation.
-  * **Domain 1–5**: AI/LLM agent safety, container/CI security, API idempotency & SSRF, concurrency TOCTOU, WCAG AA accessibility.
-
-* **[COMPLIANCE.md](COMPLIANCE.md)**:
-  * Semantic Versioning 2.0.0, Conventional Commits 1.0.0, Keep a Changelog.
-  * OWASP Top 10, NIST SP 800-175B, CWE Top 25, GDPR/CCPA Zero PII in logs, SLSA v1.0, SPDX licensing.
-
----
-
-### Phase 3: Verdict & Structured Report
-
-Generate a clear, actionable review using the templates in **[REPORT-FORMAT.md](REPORT-FORMAT.md)**:
-* Use **Format 1** for `inspect-commit` audits.
-* Use **Format 2** for `inspect-codebase` audits.
-
-Always issue an unambiguous verdict:
-* **🛑 BLOCK / FAIL**: Critical security vulnerability, hardcoded secret, architectural layer inversion, broken migration, leaked private state, or leftover debug/test bypass code. **Do not commit / merge.**
-* **⚠️ WARN**: Suboptimal performance, single-implementation speculative ABC, impure domain rule, missing test coverage, or test sleep. **Fix before merge.**
-* **✅ PASS**: Code is lean, secure, performant, architecturally sound, and compliant.
-
-For every finding, provide:
-1. Exact file path and line number with clickable markdown link.
-2. Severity and violated pillar/compliance standard.
-3. Concrete before/after diff showing the recommended fix.
+When blocking issues exist (exposed secrets, layer inversions, broken migrations, leaked private state, leftover debug/test bypasses), call them out clearly so they are fixed before merge.
 
 ---
 
